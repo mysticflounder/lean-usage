@@ -22,6 +22,7 @@ from pathlib import Path
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 HOOK = PLUGIN_ROOT / "hooks" / "sync-lake-build.py"
 WRAPPER = PLUGIN_ROOT / "bin" / "lake-build"
+STABLE_RELATIVE = Path(".local") / "share" / "lean-usage" / "bin" / "lake-build"
 
 
 class SyncLakeBuildTests(unittest.TestCase):
@@ -30,6 +31,7 @@ class SyncLakeBuildTests(unittest.TestCase):
         self.home = Path(self.tempdir.name)
         self.env = os.environ.copy()
         self.env["HOME"] = str(self.home)
+        self.stable = self.home / STABLE_RELATIVE
 
     def tearDown(self) -> None:
         self.tempdir.cleanup()
@@ -56,7 +58,8 @@ class SyncLakeBuildTests(unittest.TestCase):
         self.assertIn(end, command)
         return command.split(end, 1)[0]
 
-    def assert_context_command(self, output: dict, wrapper: Path = WRAPPER) -> None:
+    def assert_context_command(self, output: dict, wrapper: Path | None = None) -> None:
+        wrapper = self.stable if wrapper is None else wrapper
         command = self.context_command(output)
         self.assertEqual(
             shlex.split(command),
@@ -89,8 +92,8 @@ class SyncLakeBuildTests(unittest.TestCase):
 
         output = self.run_hook(hook=copied_hook)
         command = self.context_command(output)
-        self.assertIn(shlex.quote(str(copied_wrapper.resolve())), command)
-        self.assert_context_command(output, copied_wrapper)
+        self.assertIn(shlex.quote(str(self.stable.resolve())), command)
+        self.assert_context_command(output)
 
     def test_regular_file_collision_is_preserved(self) -> None:
         target = self.home / ".local" / "bin" / "lake-build"
@@ -107,7 +110,7 @@ class SyncLakeBuildTests(unittest.TestCase):
         target = self.home / ".local" / "bin" / "lake-build"
         self.run_hook()
         first = target.lstat()
-        self.assertEqual(target.resolve(), WRAPPER.resolve())
+        self.assertEqual(target.resolve(), self.stable.resolve())
 
         output = self.run_hook()
         second = target.lstat()
@@ -119,6 +122,42 @@ class SyncLakeBuildTests(unittest.TestCase):
         # the real home directory.
         (self.home / ".local").write_text("not a directory\n")
         output = self.run_hook()
+        self.assert_context_command(output, WRAPPER)
+
+    def copy_plugin(self, name: str) -> tuple[Path, Path]:
+        plugin = self.home / name
+        hook = plugin / "hooks" / "sync-lake-build.py"
+        wrapper = plugin / "bin" / "lake-build"
+        hook.parent.mkdir(parents=True)
+        wrapper.parent.mkdir(parents=True)
+        shutil.copy2(HOOK, hook)
+        shutil.copy2(WRAPPER, wrapper)
+        return hook, wrapper
+
+    def test_advertised_command_survives_plugin_removal(self) -> None:
+        # A host update deletes the old versioned plugin directory while
+        # sessions that started under it still hold the advertised command.
+        hook, _ = self.copy_plugin("cache-0.0.1")
+        command = self.context_command(self.run_hook(hook=hook))
+        shutil.rmtree(hook.parent.parent)
+        result = subprocess.run(
+            shlex.split(command) + ["--help"],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        link = self.home / ".local" / "bin" / "lake-build"
+        self.assertTrue(link.resolve().is_file())
+
+    def test_stable_copy_tracks_wrapper_updates(self) -> None:
+        self.run_hook()
+        hook, wrapper = self.copy_plugin("cache-0.0.2")
+        updated = WRAPPER.read_bytes() + b"# updated\n"
+        wrapper.write_bytes(updated)
+        output = self.run_hook(hook=hook)
+        self.assertEqual(self.stable.read_bytes(), updated)
+        self.assertTrue(os.access(self.stable, os.X_OK))
         self.assert_context_command(output)
 
 

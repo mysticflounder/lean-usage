@@ -204,7 +204,28 @@ class LakeBuildEditGuardTests(unittest.TestCase):
             check=True,
         )
         self.assertTrue(self.target.is_symlink())
-        self.assertEqual(self.target.resolve(), (PLUGIN_ROOT / "bin" / "lake-build").resolve())
+        stable = self.home / ".local" / "share" / "lean-usage" / "bin" / "lake-build"
+        self.assertEqual(self.target.resolve(), stable.resolve())
+
+    def test_blocks_edits_to_stable_wrapper_copy(self) -> None:
+        stable = "~/.local/share/lean-usage/bin/lake-build"
+        payloads = (
+            {"tool_name": "Write", "tool_input": {"file_path": stable}, "cwd": str(self.home)},
+            self.bash_payload(f"rm {stable}"),
+            self.bash_payload("cp replacement $HOME/.local/share/lean-usage/bin/lake-build"),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assert_denied(payload)
+
+    def test_allows_running_advertised_command(self) -> None:
+        stable = self.home / ".local" / "share" / "lean-usage" / "bin" / "lake-build"
+        for command in (
+            f"{sys.executable} {stable} Foo.Bar",
+            f"cat {stable}",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(self.run_guard(self.bash_payload(command)))
 
     def test_sync_skips_repeated_antigravity_invocation(self) -> None:
         subprocess.run(

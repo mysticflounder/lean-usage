@@ -28,7 +28,7 @@ Changes here do not automatically propagate to other installations.
 | Plugin skills | `plugins/<plugin>/skills/<name>/SKILL.md` (+ `references/`) |
 | Plugin hooks (Claude) | `plugins/lean-usage/hooks/*.py` + `plugins/lean-usage/hooks/hooks.json` |
 | Plugin hooks (Codex) | `plugins/lean-usage/codex-hooks.json` (paths resolve through `${PLUGIN_ROOT}`; no checkout-specific edit) |
-| The `lake-build` wrapper | `plugins/lean-usage/bin/lake-build` (deployed to `~/.local/bin/lake-build` by the SessionStart hook) |
+| The `lake-build` wrapper | `plugins/lean-usage/bin/lake-build` (copied to `~/.local/share/lean-usage/bin/lake-build` and linked from `~/.local/bin/lake-build` by the SessionStart hook) |
 | Wrapper tests | `plugins/lean-usage/scripts/test_lake_build_lock.py` and `plugins/lean-usage/scripts/test_lake_build_edit_guard.py` |
 | Engineering report | `docs/reports/2026-09-07-lean-optimization-report.md` (+ `.pdf`, `assets/`) |
 | Repo scripts | `scripts/test.sh`, `scripts/check-manifest-versions.sh` |

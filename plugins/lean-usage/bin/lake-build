@@ -12,7 +12,8 @@
 # Usage: lake-build [TARGET ...]
 # Security: checking/building can execute project and dependency code. This
 # wrapper provides build coordination and telemetry, not security isolation.
-# Deployed to ~/.local/bin/lake-build by the lean-usage SessionStart hook.
+# Copied to ~/.local/share/lean-usage/bin/lake-build and linked from
+# ~/.local/bin/lake-build by the lean-usage SessionStart hook.
 """Python port of the lake-build wrapper (formerly a bash script).
 
 Passthrough: any ARGS are forwarded verbatim to `lake build ARGS`. The wrapper

@@ -39,15 +39,18 @@ has no standard `--jobs` flag. `-K` supplies Lake configuration values, so a `jo
 key has an effect only if the project's configuration uses it. [Lake command-line
 reference](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/)
 
-When SessionStart runs, it reports an absolute-path command for the plugin's copy
-of `lake-build`. Use that command in these examples and append the target arguments
-as usual. The optional `~/.local/bin/lake-build` symlink provides the shorter command.
+When SessionStart runs, it copies the plugin's `lake-build` to
+`~/.local/share/lean-usage/bin/lake-build` and reports an absolute-path command for
+that copy. The path does not change between plugin versions, so the command keeps
+working after an update. Use it in these examples and append the target arguments
+as usual. The optional `~/.local/bin/lake-build` symlink to the copy provides the
+shorter command.
 Where hooks are unavailable, use the installed plugin path with
 `uv run --no-project python /path/to/plugin/bin/lake-build`. Lean and Lake must be
 available through the pinned toolchain, typically through Elan on `PATH`.
 
 Hook activation follows the host's plugin and trust settings. The `protect-lake-build`
-hook blocks direct edits, patches, and recognized shell writes to the deployed path.
+hook blocks direct edits, patches, and recognized shell writes to both deployed paths.
 SessionStart preserves an unexpected regular file there. For wrapper fixes, change
 [the plugin source](../../../bin/lake-build) and update the installation.
 

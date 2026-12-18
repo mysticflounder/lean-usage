@@ -7,10 +7,11 @@
 #
 # Usage:
 #   Configured as a PreToolUse hook; reads hook event JSON from stdin.
-"""Protect the plugin-managed ~/.local/bin/lake-build entry.
+"""Protect the plugin-managed lake-build deployment.
 
-The SessionStart hook replaces this entry with a symlink to the active plugin.
-Agents must edit the repository source instead of this deployed path.
+The SessionStart hook copies the plugin wrapper to
+~/.local/share/lean-usage/bin/lake-build and points ~/.local/bin/lake-build at
+that copy. Agents must edit the repository source instead of either path.
 """
 
 import json
@@ -22,7 +23,10 @@ from pathlib import Path
 from typing import Any, Iterator
 
 
-PROTECTED_RELATIVE = Path(".local") / "bin" / "lake-build"
+PROTECTED_RELATIVES = (
+    Path(".local") / "bin" / "lake-build",
+    Path(".local") / "share" / "lean-usage" / "bin" / "lake-build",
+)
 PATCH_PATH_RE = re.compile(
     r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$",
     re.MULTILINE,
@@ -71,9 +75,9 @@ SHELL_MUTATORS = {
 PATH_KEYS = {"file_path", "filepath", "notebook_path", "path", "target"}
 
 
-def protected_path() -> Path:
-    """Return the deployed wrapper path without resolving its symlink."""
-    return Path.home() / PROTECTED_RELATIVE
+def protected_paths() -> tuple[Path, ...]:
+    """Return the deployed wrapper paths without resolving symlinks."""
+    return tuple(Path.home() / relative for relative in PROTECTED_RELATIVES)
 
 
 def normalize_path(value: str, cwd: str) -> str:
@@ -86,7 +90,11 @@ def normalize_path(value: str, cwd: str) -> str:
 
 def is_protected_path(value: str, cwd: str) -> bool:
     try:
-        return normalize_path(value, cwd) == normalize_path(str(protected_path()), cwd)
+        normalized = normalize_path(value, cwd)
+        return any(
+            normalized == normalize_path(str(target), cwd)
+            for target in protected_paths()
+        )
     except (OSError, TypeError, ValueError):
         return False
 
@@ -155,19 +163,22 @@ def patch_touches_protected(command: str, cwd: str) -> bool:
 
 
 def command_mentions_protected(command: str) -> bool:
-    target = protected_path()
-    aliases = {
-        str(target),
-        target.as_posix(),
-        "~/.local/bin/lake-build",
-        "~\\.local\\bin\\lake-build",
-        "$HOME/.local/bin/lake-build",
-        "${HOME}/.local/bin/lake-build",
-        "%USERPROFILE%\\.local\\bin\\lake-build",
-        "%USERPROFILE%/.local/bin/lake-build",
-        "$env:USERPROFILE\\.local\\bin\\lake-build",
-        "$env:USERPROFILE/.local/bin/lake-build",
-    }
+    aliases: set[str] = set()
+    for relative, target in zip(PROTECTED_RELATIVES, protected_paths()):
+        posix = relative.as_posix()
+        windows = "\\".join(relative.parts)
+        aliases.update({
+            str(target),
+            target.as_posix(),
+            f"~/{posix}",
+            f"~\\{windows}",
+            f"$HOME/{posix}",
+            f"${{HOME}}/{posix}",
+            f"%USERPROFILE%\\{windows}",
+            f"%USERPROFILE%/{posix}",
+            f"$env:USERPROFILE\\{windows}",
+            f"$env:USERPROFILE/{posix}",
+        })
     folded = command.casefold()
     # Match the complete filename, not a prefix such as lake-build.bak.  The
     # hook also scans embedded Python/PowerShell strings, so tokenizing alone
@@ -335,7 +346,8 @@ def shell_touches_protected(command: str, cwd: str) -> bool:
 
 def deny(platform: str) -> None:
     reason = (
-        "The deployed ~/.local/bin/lake-build is managed by the lean-usage "
+        "The deployed ~/.local/bin/lake-build and its stable copy in "
+        "~/.local/share/lean-usage/bin are managed by the lean-usage "
         "SessionStart hook and must not be edited directly. Edit "
         "plugins/lean-usage/bin/lake-build in the plugin source and update the "
         "plugin instead."

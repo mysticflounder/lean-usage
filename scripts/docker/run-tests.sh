@@ -11,7 +11,8 @@ bash scripts/test.sh
 PLUGIN_ROOT=/work/plugins/lean-usage
 export PLUGIN_ROOT
 uv run --no-project python "$PLUGIN_ROOT/hooks/sync-lake-build.py" </dev/null > /work/session-start.json
-test "$(readlink /root/.local/bin/lake-build)" = "$PLUGIN_ROOT/bin/lake-build"
+test "$(readlink /root/.local/bin/lake-build)" = /root/.local/share/lean-usage/bin/lake-build
+cmp /root/.local/share/lean-usage/bin/lake-build "$PLUGIN_ROOT/bin/lake-build"
 WRAPPER_COMMAND=$(jq -er '.hookSpecificOutput.additionalContext | capture("```sh\n(?<command>[^\n]+)\n```").command' /work/session-start.json)
 # Deliberately exclude both the optional symlink and the image's Python/uv bin.
 export PATH=/usr/bin:/bin
