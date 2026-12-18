@@ -7,12 +7,9 @@
 # Lake project: walks up to the lakefile, serializes top-level builds with a
 # stale-pid-aware lockfile, prefetches mathlib's binary cache before building,
 # requests a per-worker Lean memory limit via a PATH shim (which Lake can bypass),
-# records per-build timing + how many targets recompiled (0 = fully-cached
-# no-op) to a JSONL stats file, and nudges when a build crosses the time budget.
-# It also records each module's own build time — read straight from Lake's
-# "Built <module> (Ns)" progress lines — into a second JSONL file
-# (module-build-stats.jsonl). An interrupt (Ctrl-C / SIGTERM) still records a
-# partial per-build record and keeps the already-written per-module records.
+# records build-phase timing and observed Lake progress in JSONL, and nudges
+# when a build crosses the time budget. Timing records are best-effort.
+# Usage: lake-build [TARGET ...]
 # Security: checking/building can execute project and dependency code. This
 # wrapper provides build coordination and telemetry, not security isolation.
 # Deployed to ~/.local/bin/lake-build by the lean-usage SessionStart hook.
@@ -20,7 +17,7 @@
 
 Passthrough: any ARGS are forwarded verbatim to `lake build ARGS`. The wrapper
 consumes only a leading `-h`/`--help`; a leading `--` forces everything after it
-to be forwarded (so `lake-build -- --help` reaches Lake's own build help).
+to be forwarded. Use `lake help build` for Lake's own build help.
 """
 
 import atexit
@@ -64,19 +61,16 @@ Runs from anywhere inside a Lake project. It:
   - puts a temporary `lean` shim on PATH requesting a memory limit ($MEMORY_MB);
     Lake can bypass this shim by invoking Lean by absolute path, so this is not
     an enforced cap for every worker;
-  - records each module's own build time into module-build-stats.jsonl (one record
-    per module: dotted module name, duration_s, warnings flag, shared build_id),
-    read from Lake's own "Built <module> (Ns)" progress lines — disable with
-    LAKE_BUILD_NO_MODULE_STATS;
-  - appends one timing record per build to the stats JSONL and counts how many
-    targets recompiled (0 = fully-cached no-op); an interrupt still records a
-    partial record ("interrupted": true) with the elapsed time and count so far;
+  - records target timings from recognized Lake progress lines unless disabled
+    with LAKE_BUILD_NO_MODULE_STATS;
+  - attempts to record build-phase timing and observed progress after prefetch.
+    A zero count means no matching activity lines were seen. Handled interrupts
+    during the build phase can leave a partial record ("interrupted": true);
   - nudges when a build crosses the time budget;
 
 Examples:
-  {PROG}                   # build the whole project
+  {PROG}                   # build the package's default targets
   {PROG} Foo.Bar           # build one target
-  {PROG} --jobs 4          # forwarded to `lake build` (advisory, not a hard cap)
   MEMORY_MB=8192 {PROG}    # request a lower per-worker memory limit
 
 Security:
@@ -107,9 +101,9 @@ Environment:
                         records to module-build-stats.jsonl.
 
 Stats files (under <LEAN_USAGE_STATE_DIR>):
-  build-stats.jsonl         one JSON object per build (duration, exit, recompiled,
+  build-stats.jsonl         one JSON object per build phase (duration, exit, recompiled,
                             build_id, and "interrupted" on a partial build)
-  module-build-stats.jsonl  one JSON object per (re)compiled module (module,
+  module-build-stats.jsonl  one JSON object per recognized Built line (module,
                             duration_s, warnings, build_id) — join to a build via
                             build_id
 """
@@ -591,9 +585,8 @@ def main() -> int:
     # target — Lake already reports each module's wall-clock in that line, so the
     # per-module stats come straight from the stream we're already draining (no
     # per-module process hook: Lake spawns `lean` by absolute toolchain path, so
-    # a PATH shim never sees the compiles). Zero Built lines means a fully-cached
-    # no-op (Lake is content-hash based); the "(N jobs)" summary prints even for a
-    # no-op, so it is NOT the signal.
+    # a PATH shim may miss the compiles). Count observed progress lines only.
+    # The "(N jobs)" summary prints even for a fully cached build.
     markers = ("] Built ", "] Building ", "] Compiling ")
     start_epoch = time.time()
     # Publish the per-build state so the atexit/signal finalizer can write a

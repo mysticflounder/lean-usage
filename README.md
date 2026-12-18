@@ -7,7 +7,7 @@
 > Review the [risk notice and full disclaimer](plugins/lean-usage/DISCLAIMER.md)
 > before installation or use. Keep backups and independently verify all results.
 
-Lean 4 build governance for AI coding agents, packaged as a Claude Code and
+Lean 4 proof, software verification, and build guidance for AI coding agents, packaged as a Claude Code and
 Codex plugin marketplace, together with the engineering report that documents
 what these conventions did for Lean build throughput across several
 formalization projects.
@@ -90,7 +90,7 @@ companion plugin is not bundled here. See its repository for installation instru
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| Lean Usage | `/lean-usage:lean-usage` | House governance for Lean 4 repositories: the `lake-build` workflow, project-indexed theorem reuse, proof obligations and tractability, axiom/native/external-evidence trust audits, promotion and publication. References cover build operations, build performance, generated proofs, proof discipline, code quality, sharding, vendoring, and the worker promotion contract. |
+| [Lean Usage](plugins/lean-usage/skills/lean-usage/SKILL.md) | `/lean-usage:lean-usage` | Develop proofs, find lemmas, diagnose builds, verify software, and audit the assumptions behind a result. In Codex, invoke `$lean-usage`. |
 | Lean Shard | `/lean-usage:lean-shard` | Split a large Lean source file into bounded helper shards plus a thin coordinator; wraps the `lean-shard` CLI (plan/apply/normalize, TOML policy, manifest, re-sharding). |
 | DRAT to Lean | `/lean-usage:drat-to-lean` | Drive a compatible external CNF/DRAT/LRAT pipeline and emit candidate Lean proofs. Output may contain `sorry`; replay, semantic-bridge checks, and a final-consumer trust audit are required. |
 
@@ -101,6 +101,15 @@ this plugin does not install them. Tool-neutral splitting guidance is included i
 For certificate custody and replay handoff, see
 [freezing-certificate-banks.md](plugins/lean-usage/skills/lean-usage/references/freezing-certificate-banks.md).
 
+### Software verification
+
+The [certification guide](plugins/lean-usage/skills/lean-usage/references/software-certification.md)
+walks through a checked stock reservation function, a byte-sized implementation,
+and a stateful counter. See also [searching generated PTX kernels](plugins/lean-usage/skills/lean-usage/references/gpu-kernels.md)
+and [verifying gradients](plugins/lean-usage/skills/lean-usage/references/gradients.md).
+The plugin provides guidance and examples. GPU execution and specialized
+verification frameworks require separate tooling.
+
 ## lake-build
 
 The wrapper declines a second build while another wrapper-managed build holds the
@@ -109,7 +118,7 @@ session, tmux pane, and retained build-log path when available. For example:
 
 ```text
 $ lake-build
-lake-build: another build is already running (pid 87233): /Users/adam/projects/my-project/lean/.lake/lake-build.lock (sid='8a3f1937-3bb8-4c1f-b3de-dd295a470f5d', tmux_pane='%11', build_log='/Users/adam/projects/my-project/lean/.lake/lake-build-logs/87233-1789062894654733000.log')
+lake-build: another build is already running (pid 1234): /workspace/example/.lake/lake-build.lock (sid='example', tmux_pane='%1', build_log='/workspace/example/.lake/lake-build-logs/1234-1000.log')
 ```
 
 The paths and IDs above are illustrative, not installation requirements. In agent
@@ -122,8 +131,8 @@ it is not a guaranteed agent identity or a persistent session-history log.
 The wrapper writes two JSONL logs under `~/.local/state/lean-usage/`
 (override with `LEAN_USAGE_STATE_DIR`):
 
-- `build-stats.jsonl` — one row per invocation: timestamp, project, arguments, Lake build-phase duration, exit code, requested memory setting, recompile-activity count, build ID, interruption flag, log path. The duration excludes cache prefetch, wrapper setup, and teardown.
-- `module-build-stats.jsonl` — one row per module compile, read from Lake's `Built <module> (Ns)` progress lines, joinable to the invocation through `build_id`.
+- `build-stats.jsonl` records timing, exit status and observed progress for the Lake build phase. Setup, prefetch and teardown are excluded. Lock rejection and prefetch failure produce no build-phase row.
+- `module-build-stats.jsonl` records recognized Lake `Built` progress lines, joinable through `build_id`. Both logs are best-effort.
 
 The report's compile-cost figures come from the second log. Whole-run wall
 times are not a cost measure, because a run's record does not say how much of

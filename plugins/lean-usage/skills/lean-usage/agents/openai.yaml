@@ -1,4 +1,4 @@
 interface:
   display_name: "Lean Usage"
-  short_description: "House Lean 4 build, proof, and promotion governance"
-  default_prompt: "Use $lean-usage for the house lake-build workflow, theorem reuse, proof obligations, and promotion audits."
+  short_description: "Lean 4 proofs, builds, and software verification"
+  default_prompt: "Use $lean-usage to verify a Lean 4 implementation against its specification and explain what the proof covers."

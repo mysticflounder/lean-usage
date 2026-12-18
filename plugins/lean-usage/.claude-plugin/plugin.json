@@ -1,7 +1,7 @@
 {
   "name": "lean-usage",
-  "version": "0.1.73",
-  "description": "Lean 4 build and proof tooling: lake-build governance, lean-shard, and DRAT-to-Lean.",
+  "version": "0.1.75",
+  "description": "Lean 4 proofs, software verification and builds with lake-build, lean-shard and DRAT-to-Lean guidance.",
   "author": {
     "name": "Adam McKenna",
     "email": "adam@mysticflounder.ai"

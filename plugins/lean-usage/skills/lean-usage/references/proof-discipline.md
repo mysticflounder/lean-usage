@@ -1,371 +1,94 @@
-# Proof discipline and evidence
+# Proof development and trust audits
 
-This is the canonical house promotion contract. Use it when changing open
-obligations, decomposing a proof, reusing mined/archived Lean, relying on
-computation, or claiming that a declaration is ready for a final consumer.
-For workers that cannot load this full reference, embed the
-[compact worker/promotion contract](worker-promotion-contract.md) verbatim rather than
-a hand-maintained summary.
+## Fix the target before spending effort
 
-## Contents
+Start from the intended statement, its source and the declaration that will use it.
+Check the full elaborated type, including implicit parameters, typeclass arguments,
+coercions and quantifier order. Test empty or degenerate cases. Look for hidden
+inconsistencies in the hypotheses. If the stated result is false, preserve it and
+show a counterexample or explain the needed change.
 
-- [Grounded proof progress](#grounded-proof-progress)
-- [Fix the statement and promotion target](#fix-the-statement-and-promotion-target)
-- [Represent unproved in-project obligations loudly](#represent-unproved-in-project-obligations-loudly)
-- [Keep active `sorry`s load-bearing](#keep-active-sorrys-load-bearing)
-- [Require measured frontier reduction](#require-measured-frontier-reduction)
-- [Project status is live state](#project-status-is-live-state)
-- [Theorem-bank and archive evidence](#theorem-bank-and-archive-evidence)
-- [Solver and computation claims](#solver-and-computation-claims)
-- [Lean-ingress publication gate](#lean-ingress-publication-gate)
-- [Audit trust at the final consumer](#audit-trust-at-the-final-consumer)
-- [`native_decide`](#native_decide)
-- [Independent promotion verification](#independent-promotion-verification)
+When a proof stalls, write down the exact residual goal and the facts available
+there. Try the closest library result under the intended imports. Distinguish a
+missing argument, a type mismatch, a failed automation search and a genuinely
+missing mathematical fact. If a change of variables or a stronger induction
+hypothesis helps, prove how the original goal follows. For a case split, check
+exhaustiveness and that each branch removes an actual obstruction. Report open
+cases explicitly. Counting helper declarations or placeholders can obscure them.
 
-## Grounded proof progress
+## Audit the result that will be used
 
-For proof-facing work, keep a new declaration when its assumptions are produced
-on the active branch and a relevant consumer immediately uses it, or when it
-strictly removes target freedom: it closes a branch, excludes cases, or narrows
-a family.
-
-Discard:
-
-- wrapper networks that rename or repackage an unchanged open obligation;
-- `iff` reformulations that move rather than reduce the difficulty;
-- speculative generalizations whose proof is no closer than the target;
-- scratch declarations that nothing on the active proof path consumes.
-
-A required compatibility wrapper may remain only when explicitly marked
-compatibility-only and kept private. It does not count as proof
-progress or closure.
-
-Supporting infrastructure, tests, documentation, and reusable APIs can be valid
-work when the active plan calls for them; do not misreport them as proof closure.
-
-## Fix the statement and promotion target
-
-Before proving or dispatching work, name the exact qualified declaration to be
-promoted and the exported/headline theorem that must transitively consume it. Do
-not silently weaken, strengthen, generalize, specialize, or repair the statement
-merely to obtain a compiling proof.
-
-Keep a durable repository record containing:
-
-1. the informal source/problem identifier, exact version or stable locator, and a
-   short exact quotation or content digest sufficient to identify the claim;
-2. the qualified Lean declaration and its exact elaborated proposition;
-3. a mapping for every hypothesis, quantifier, constant, bound, and conclusion,
-   with every intentional semantic delta explained;
-4. the immediate consumer and named final/exported consumer;
-5. the repository trust profile and toolchain/import identity used for promotion.
-
-Use the repository's declared location: a theorem docstring, formalization index,
-source citation, or versioned closure record. A chat transcript, worker prompt,
-or scratch file is not durable provenance. Recheck the record after statement or
-source changes.
-
-Label any statement-only, `sorry`-bearing, or otherwise provisional translation:
-
-```text
-SKETCH — NOT PROMOTABLE
-```
-
-A sketch that elaborates can provide useful statement feedback, but it is neither a
-proved claim nor a candidate for promotion until the exact statement and all proof
-and trust gates below pass at the original final consumer.
-
-## Represent unproved in-project obligations loudly
-
-Use a `sorry`-backed theorem against an explicit statement, not a named axiom:
+In a fresh consumer file, import the module through the same public interface a
+client uses. For example, with the [reservation example](software-certification.md)
+saved as `Reserve.lean` in the import path and built:
 
 ```lean
-/-- Statement tracked by obligation `<slug>`. -/
-abbrev FooStatement : Prop := ...
+import Reserve
 
-/-- Open obligation `<slug>`. -/
-theorem foo : FooStatement := sorry
+#check @reserve8_refines
+#print reserve8_refines
+#print axioms reserve8_refines
 ```
 
-This keeps the intended proposition stable while exposing `sorryAx` to builds
-and kernel-closure audits. Reserve `axiom` for a genuine external assumption;
-record project approval, a reason, and a source citation.
-
-Never replace an open proposition with a silent `True` equivalent:
+A type check against an independently written expected proposition can catch a
+changed contract. For example, in that same file:
 
 ```lean
-def Foo : Prop := True
-theorem foo : Foo := trivial
+example (s n : UInt8) :
+    (reserve8 s n).map UInt8.toNat = reserve s.toNat n.toNat :=
+  reserve8_refines s n
 ```
 
-The same prohibition covers `by trivial`, `True.intro`, or `simp`/`decide` when
-the only reason it succeeds is that the intended obligation was weakened to
-`True`. If a theorem is intentionally trivial, make that mathematical fact clear
-in its statement and docstring.
+Check that the referenced definitions also have the intended meaning. Inspect
+the proof of a downstream claim to see whether it actually uses the helper.
+Importing a module makes declarations available without establishing use.
 
-## Keep active `sorry`s load-bearing
+## Interpret the axiom report
 
-Before production mathematical proof or Lean promotion work, read the relevant
-docs and active closure plan. Every current `sorry` reachable from the headline
-or publish target must be covered by that plan. If the current plan names an
-uncovered `sorry`, stop and ask before editing. This plan-coverage gate does not
-apply to configuration work, repository audits, or other non-proof maintenance.
-Scratch theorem proving is still proof work, not maintenance. Until coverage is
-added, limit activity to the read-only source and plan audit needed to identify
-the blocker.
+`#print axioms` reports the logical dependencies of the named declaration,
+including transitive ones. Repeat it on each exported result in scope. A clean
+helper can feed an unfinished theorem. A placeholder elsewhere in the file may
+be unrelated. Use a source scan to find cleanup work, then inspect the actual
+closure. Compare with the destination's rules and report any assumptions.
 
-The same-change load-bearing rules below apply to obligations introduced or
-actively refactored by the current plan, not every parked `sorry` in a large
-repository. The plan-coverage gate above still covers every current relevant
-`sorry`.
-
-- Name the headline or publish theorem that transitively consumes the obligation.
-- Add or update the consumer in the same change. An unwired theorem is an orphan.
-- A chain of placeholders is still orphaned if it never reaches the headline.
-- Remove scratch `sorry`s left by a failed route.
-- Verify reachability from current imports and explicit theorem applications.
-
-If wiring is blocked, stop and report the exact missing producer, consumer, import,
-or interface edge. Do not land more unrelated lemmas around the blocker.
-
-Do not optimize raw counts. One theorem can hide dozens of branch-local holes;
-many named leaves can make the total problem more tractable when each is smaller,
-independently buildable, and auditable. Report both `sorry`-bearing declarations
-and meaningful textual/case holes when assessing the remaining surface.
-
-Keep the public consumer/coordinator thin when extraction improves tractability,
-but do not manufacture orphan lemmas merely to reduce the size of one theorem.
-
-## Require measured frontier reduction
-
-For every production Lean promotion change:
-
-1. Name the publish target, current residual, and immediate consumer.
-2. Choose an explicit well-founded measure on the obligation frontier.
-3. Record the coordinator-interface frontier before the change, its publish-target
-   reachability, the chosen measure, and immediate constructor fan-out in the
-   active closure plan.
-4. Accept the change as proof progress only when the measure strictly decreases.
-5. Refresh the project's source/dependency status and record the frontier after
-   the change together with the named residual.
-
-The coordinator-interface frontier consists of unresolved theorem obligations and
-bookkeeping assumptions, structure fields, outcome enumerators, closers, or
-wrappers immediately consumed by the active coordinator.
-
-Closing or strengthening a relevant `sorry` is the usual reduction. A
-kernel-checked case split may increase the raw `sorry` count only when the parent
-theorem proves that the branches cover every case, every new leaf remains relevant,
-and each branch strictly narrows the recorded measure. Record the branch enumerator,
-coverage theorem, per-leaf consumer, per-leaf measure, total fan-out, and aggregate
-before/after frontier. Prove disjointness when the coordinator or a downstream
-counting argument relies on it.
-
-Judge the split as a whole. Accept it only when the multiset/lexicographic frontier
-measure required by the active plan strictly decreases and aggregate expected
-closure cost falls. A split that replaces one hard residual with many equivalent,
-duplicated, or uncovered leaves is not progress even if every file builds.
-Raw `sorry` count and source-line count are never the progress measure.
-
-A green `lake-build` validates elaboration but does not establish this frontier
-reduction. State the publish target, residual, measure, direct consumer, and strict
-reduction requirement in every production Lean dispatch. Establish the frontier
-from current imports and explicit theorem applications, then apply the same
-strict-reduction test using the measure required by the active plan.
-
-## Project status is live state
-
-Project indexes and status documents are coordination aids, not locks or durable
-ownership records. Refresh the project's own status commands before editing or
-reporting. Distinguish:
-
-- a fresh source/declaration index;
-- a fresh kernel call graph and axiom closure;
-- a rendered status document, which is only a snapshot of the above.
-
-Use the project's own proof-index and publication-gate documentation for exact
-commands and version-specific behavior.
-
-## Theorem-bank and archive evidence
-
-Search results and inventories discover candidates; they do not establish reuse.
-For every candidate, record:
-
-1. normalized current statement and source path;
-2. import reachability from the proposed consumer;
-3. fresh elaboration/build result against current dependencies;
-4. actual axiom closure;
-5. field-by-field or hypothesis-by-hypothesis mapping from live data;
-6. first missing producer/antecedent;
-7. circularity check and immediate consumer.
-
-An old `.olean` disconnected from current elaborating source is not current proof
-evidence. Generated metadata, declaration counts, and “no textual `sorry`” scans
-are census evidence only. State whether the census is exhaustive over the scanned
-source, exact within an abstraction, empirically checked, or heuristic.
-
-For generated code, exclude payload/term shards from mining only when necessary.
-Keep checker definitions, soundness theorems, mathematical adapters, and aggregate
-consumers visible so the proof graph does not lose its trust boundary.
-
-## Solver and computation claims
-
-Separate three layers:
-
-1. the mathematical reduction from the intended theorem to a finite/algebraic
-   claim;
-2. the computation or external certificate;
-3. the checked theorem that consumes it.
-
-Do not promote bounded solver output to a general theorem without a proof-grade
-reduction. For exact CAS work, say exactly which identities, radical relations,
-or certificate conditions were verified; do not imply a kernel certificate when
-the trusted boundary is an external exact checker. For SAT/SMT, distinguish an
-unchecked solver verdict from a replayed DRAT/LRAT proof.
-
-Treat output from a solver, remote prover, generated-term pipeline, CAS, oracle,
-or archived `.olean` as an external candidate until locally replayed or consumed
-by a checked proof path. Preserve exact inputs, encodings, hashes, commands,
-versions, coverage claims, and the source-level bridge. Prefer proof-producing or
-replayable ingress. An external `success`, finite exhaustive result, or certificate
-check proves only its encoded claim until the mathematical lift reaches the final
-consumer.
-
-When the computation changes the frontier, update status docs and tests together.
-
-## Lean-ingress publication gate
-
-Any solver or certificate artifact that names or relies on a Lean declaration must
-pass this gate before it is called promoted, publishable, or consumer-reachable.
-The gate is fail-closed: while any part is missing or unchecked, the artifact may
-exist as diagnostic evidence, but it carries no theorem-promotion claim.
-For the field-by-field handoff schema, use item 9 of the compact
-[worker/promotion contract](worker-promotion-contract.md).
-
-The gate asserts five distinct claims:
-
-- **source custody** — the exact Lean ingress bytes were captured, and they remained
-  stable through replay and publication;
-- **declaration existence** — the fully qualified declaration elaborates under the
-  pinned Lean/Lake toolchain;
-- **consumer reachability** — the *named published aggregate* imports the ingress
-  module and reaches that declaration;
-- **semantic bridge** — the certificate's mathematical meaning is connected to the
-  checked Lean declaration;
-- **publication integrity** — the complete binding is included in the payload before
-  the certificate self-hash is computed.
-
-**None of these implies another.** In particular:
-
-- a green isolated module build does not establish consumer reachability;
-- an import line does not establish declaration existence or the semantic bridge;
-- a theorem-name string does not establish any Lean fact;
-- a file hash taken outside the certificate self-hash is not publication custody;
-- a solver result stays external evidence until its checked bridge reaches the
-  *named* final consumer — a transitive import through some other aggregate does not
-  substitute for the one being published.
-
-Reachability must be checked semantically against the pinned toolchain
-(`#check`/`#print` or an equivalent checked harness), not by substring or `grep`
-search: a same-named theorem elsewhere in the repository is not the declaration.
-Rebuild the named aggregate after capture, then recapture ingress and aggregate
-bytes after replay and before atomic publication.
-
-Require mutation tests that make the gate fail for each of:
-
-1. ingress source bytes;
-2. named aggregate bytes;
-3. the declaration itself (including a same-byte replacement and a source-path swap);
-4. the aggregate-to-ingress import edge;
-5. the repository-local transitive import closure and its digest;
-6. the typed parent link — parent and certificate hashes must not cross record kinds;
-7. every symmetric sign/parity branch the certificate uses, each checked
-   independently, down to single-literal sign mutations.
-
-Every bound field must change the self-hash. Symlinks, hardlinks, escaping or
-absolute paths, duplicate keys, and stale bytes must fail before publication, not
-after. A post-replay mutation must fail at final recapture.
-
-## Audit trust at the final consumer
-
-Promotion is a property of the actual exported/headline consumer, not of an
-isolated helper. Build the original target with the pinned toolchain, then inspect
-transitive closure with `#print axioms <final-consumer>` or the repository's
-equivalent fresh kernel audit. Compare the literal result with an explicit
-repository whitelist.
-
-Classify and report every applicable boundary:
-
-| Boundary | Default promotion status |
+| Observation | Interpretation |
 |---|---|
-| `sorryAx` | reject |
-| unapproved custom/local axiom | reject |
-| approved genuine external axiom | conditional only; cite sanction and source |
-| `Lean.ofReduceBool`, `Lean.ofReduceNat`, `Lean.trustCompiler` | reject unless the project explicitly opts into that native-reduction trust profile |
-| `unsafe`, `partial`, `@[implemented_by]`, `@[extern]` on an evaluated path | reject unless repository policy explicitly supplies and verifies an appropriate trust bridge |
-| external solver/service/CAS/generated artifact | candidate evidence until locally replayed/checked and lifted to the final consumer |
+| `sorryAx` | An admitted dependency remains. Locate the first unfinished lemma or failed elaboration. Do not claim a complete proof. |
+| `propext`, `Classical.choice`, `Quot.sound` | Standard Lean foundations. Some projects impose additional restrictions. |
+| Other declared axioms | Inspect each statement, provenance and justification. State which claims are conditional. Never hide an unfinished lemma as an axiom. |
+| Generated native axioms or older `Lean.ofReduceBool`, `Lean.ofReduceNat`, `Lean.trustCompiler` dependencies | Identify the computation and disclose compiler trust. Inspect the actual names and types on the pinned release. |
 
-Source grep is a preflight, not transitive closure. A green build, warning-free
-file, clean helper, or generic publication command cannot override a stricter
-repository trust profile. If the repository has no explicit rule for a detected
-boundary, stop and classify promotion as unverified rather than inventing permission.
+Modern `native_decide` can introduce an axiom per computation. A name can look
+like `result._native.native_decide.ax_1`. Do not rely on a fixed list of strings.
+A `bv_decide` proof can also rely on native certificate checking, even with a saved
+LRAT file. Inspect the [axioms reference](https://lean-lang.org/doc/reference/latest/Axioms/)
+and [generated proof guidance](generated-proofs.md). If the intended trust model
+excludes native computation, seek a proof by ordinary reduction or reasoning, or
+report the unresolved dependency.
 
-The explicit rule's machine-checked home is the project's trust configuration
-(`native_axioms`, `unsafe`, `partial`, `implemented_by`, `extern`) plus any
-computational-evidence manifests, enforced by its publication gate. Follow the
-project's computational-evidence documentation for the contract and tool-version
-caveats.
+An axiom report does not audit the execution path. Inspect foreign calls,
+`@[extern]`, `@[implemented_by]`, `unsafe`, `partial` and any native evaluator
+involved in the result. Determine which implementations were executed and what
+connects them to the logical definitions. See [software certification](software-certification.md).
 
-## `native_decide`
+## Additional checks when assurance matters
 
-Absent explicit repository opt-in, `native_decide` and inherited
-`Lean.ofReduceBool`/`Lean.ofReduceNat`/`Lean.trustCompiler` dependencies are **not
-promotable**. If the repository opts into native reduction, both conditions below
-must still hold:
+[Lean 4.35](https://lean-lang.org/doc/reference/latest/releases/v4.35.0/) introduced
+`lake check` and `lake comparator`. Consult `lake help check` and
+`lake help comparator` on the pin. These commands can build and execute project
+code. Use them only where the project permits that route.
 
-1. **Actual final-consumer axiom closure is audited.** Do not infer closure from the
-   tactic name or audit only the leaf. Compare the literal closure with the project's
-   exact whitelist. Under a project that explicitly selects the `bv_decide` standard,
-   the closure may contain only `propext`, `Classical.choice`, `Quot.sound`,
-   `Lean.ofReduceBool`, and `Lean.trustCompiler`. Reject `sorryAx` and every axiom
-   outside that selected whitelist, including an external axiom that the project's
-   generic publication gate otherwise approves.
-   The compiler-trust cost represented by `Lean.trustCompiler` must be reported
-   explicitly, never silently. A clean generic gate does not discharge condition 2.
-2. **The evaluated decision procedure is verified Lean code.** Its transitive
-   evaluated closure must contain no `unsafe`, `partial`, `@[implemented_by]`, or
-   `@[extern]` redirection that can make compiled behavior diverge from the verified
-   definition.
+- On Lean 4.36, `lake check` builds and exports default targets, replays the
+  export and checks for nonstandard axioms. Confirm coverage of the intended
+  modules. `--paranoid` also invokes bundled independent checkers.
+- `lake comparator` checks specified solution theorems against a separate
+  challenge. It helps detect changed statements when the challenge itself is
+  trusted. Review the challenge definitions and permitted assumptions.
+- Check platform prerequisites. The default project workflow on 4.36 requires
+  a manifest and a Linux environment supporting Bubblewrap. Preserve the
+  [security boundary](build-operations.md#security-boundary). If checking an
+  existing export via `--from-export`, the result applies to that export alone.
+  Establish its provenance separately.
 
-A textual grep is a useful preflight, not a proof that the transitive evaluated
-closure is clean. Use the project's source index/call graph and inspect all relevant
-definitions. Record both the kernel closure and the code audit in the closeout.
-
-The project's generic publication gate is necessary but not sufficient for this
-stricter audit: its axiom-sanction mechanism may admit external axioms, and its
-implicit core set may differ from the repository's exact `native_decide` whitelist.
-Compare the literal `#print axioms` result against repository policy and perform
-the manual implementation-boundary audit.
-
-Prefer kernel `decide` when it is feasible. Use `native_decide` for scale only after
-making the compiler trust boundary explicit. A proof inheriting native-decision
-axioms through an imported theorem must report that inherited boundary too.
-
-## Independent promotion verification
-
-The proof author, generator, remote service, or planner does not self-certify
-promotion. Before a claim is marked promoted/publishable, require an independent
-verifier—a separate agent/session or designated reviewer that did not author the
-candidate—to re-read the effective instruction chain and independently check:
-
-1. durable source-to-statement fidelity and deliberate deltas;
-2. build/import reachability at the original exported final consumer;
-3. literal transitive axiom closure and every implementation/external trust boundary;
-4. absence of uncovered relevant `sorry`s and freshness of project status;
-5. branch coverage and aggregate tractability for any introduced decomposition;
-6. the repository's authorized publication command or gate.
-
-Record the verifier identity, source revision, commands/artifacts checked, and result
-in the repository's durable review record. The prover's completion report or cached
-artifact is input to this audit, not its conclusion. If independence is unavailable,
-say `candidate verified by author only — NOT PROMOTED`.
+Neither replay nor agreement among checkers establishes that the formal
+statement captures the user's intended requirement.

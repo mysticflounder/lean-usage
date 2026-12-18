@@ -1,7 +1,7 @@
 {
   "name": "lean-usage",
-  "version": "0.1.73",
-  "description": "Lean 4 build and proof tooling: lake-build governance, lean-shard, and DRAT-to-Lean.",
+  "version": "0.1.75",
+  "description": "Lean 4 proofs, software verification and builds with lake-build, lean-shard and DRAT-to-Lean guidance.",
   "skills": "./skills/",
   "hooks": "./codex-hooks.json",
   "author": {
@@ -10,8 +10,8 @@
   },
   "interface": {
     "displayName": "Lean Usage",
-    "shortDescription": "Lean builds, proof discipline, and proof tooling",
-    "longDescription": "House governance for Lean 4 and Lake plus lean-shard source splitting and DRAT-to-Lean certificate generation. Pair it with the generic Lean skill for tactics and proof-state work.",
+    "shortDescription": "Lean 4 proofs, software verification and builds",
+    "longDescription": "Develop and audit Lean proofs, verify software specifications, and coordinate Lake builds. Includes PTX and gradient verification examples and guides to lean-shard and DRAT-to-Lean.",
     "developerName": "Adam McKenna",
     "category": "Coding",
     "capabilities": [

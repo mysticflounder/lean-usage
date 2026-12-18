@@ -1,132 +1,93 @@
 # Dependency pinning and vendoring
 
-Lake resolves `[[require]]` entries and records concrete resolutions in
-`lake-manifest.json`. Commit the manifest; regenerate it with Lake rather than
-editing it by hand.
+For reproducible builds, keep `lean-toolchain`, the Lake configuration, and the
+Lake-generated `lake-manifest.json` together in version control. The manifest
+records resolved Git revisions. Update the dependency declarations and use
+`lake update` to regenerate the resolutions, then review the manifest diff for
+transitive changes. Check `lake help update` for selective updates and toolchain
+handling in your version of Lake. [Lake reference](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/)
 
 ## Revisions
+
+Use a full commit SHA for an immutable Git revision or a reviewed release tag
+with a committed manifest recording its resolved SHA. A branch permits future
+updates to resolve to a different commit. Cache coverage depends on which matching
+artifacts were published, so check the result for the resolved revision. A release
+is often a good starting point for broad coverage.
+
+For a new mathlib project, choose a recent stable release compatible with the other
+dependencies. Use the exact toolchain declared in that mathlib revision's
+`lean-toolchain` and pin both together. Check the official release pages when
+choosing the pair. [Mathlib releases](https://github.com/leanprover-community/mathlib4/releases),
+[Lean releases](https://github.com/leanprover/lean4/releases)
+
+This TOML template uses Reservoir. Replace the placeholder with the selected mathlib
+tag or commit.
 
 ```toml
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.34.1"
+rev = "<mathlib-tag-or-commit>"
 ```
-
-- A full commit SHA identifies immutable content.
-- A release tag is conventional and often required for prebuilt mathlib cache
-  availability, but Git tags are technically movable. Review the resolved commit
-  in `lake-manifest.json` and unexpected manifest changes.
-- A branch such as `master` intentionally floats and is unsuitable for a
-  reproducible release unless the committed manifest and update policy make that
-  choice explicit.
-
-Cache availability is artifact- and commit-dependent, not tag-dependent. Releases
-usually have broad coverage, but an arbitrary commit can also hit when matching
-artifacts were uploaded. Confirm the exact cache result rather than inferring it
-from how `rev` is spelled.
-
-As verified on 2026-09-27, the current stable Lean and mathlib release tags are
-both `v4.34.1`: [Lean release](https://github.com/leanprover/lean4/releases/tag/v4.34.1)
-and [mathlib4 release](https://github.com/leanprover-community/mathlib4/releases/tag/v4.34.1).
-The matching mathlib release declares this exact toolchain in its
-[lean-toolchain file](https://raw.githubusercontent.com/leanprover-community/mathlib4/v4.34.1/lean-toolchain):
-
-```text
-leanprover/lean4:v4.34.1
-```
-
-When selecting a different release later, recheck the latest stable release and the
-selected mathlib revision's declared compatibility together; do not update a lone
-toolchain or dependency pin by version-number resemblance.
 
 ## Match `lean-toolchain`
 
-Update the Lean toolchain and mathlib revision together. A mismatched toolchain can
-invalidate downloaded oleans and force source elaboration or fail to load them.
-Confirm the compatibility declared by the chosen mathlib release; do not infer it
-only from similar version numbers.
+Check the exact mathlib revision's `lean-toolchain` and run `lean --version` from
+your Lake root to confirm the active compiler. Mismatched toolchains can make
+compiled artifacts unusable or trigger source rebuilds. If an existing project
+pins an older compatible pair, use the [cache migration table](build-operations.md#mathlib-cache)
+to see what its cache client needs.
 
 ## Upgrading Lean and mathlib
 
-For substantial version jumps, prefer one compatible Lean/mathlib release pair
-at a time. At each step, when authorized by project policy, build through
-`lake-build`, resolve deprecation
-warnings, and commit a working checkpoint before proceeding. This preserves the
-opportunity to use replacement-name warnings before old aliases disappear;
-simply changing the pins through intermediate versions without building and
-repairing the code does not help.
+1. Start from a working baseline. Select compatible Lean and mathlib revisions
+   and review the changes for other direct dependencies.
+2. Update the pins together. Refresh and review the manifest, including Lake's
+   changes to `lean-toolchain`, and verify cache coverage for the resolved versions.
+3. Build the project's normal targets using its build policy. Resolve deprecation
+   warnings where possible. If a large jump has substantial breakage, use compatible
+   intermediate releases to recover replacement-name diagnostics, or inspect the
+   earlier aliases and upstream history. [Mathlib deprecation policy](https://leanprover-community.github.io/contribute/style.html#deprecation)
+4. Rerun applicable project checks and retain the previous dependency and toolchain
+   pins for rollback. Compare build performance with comparable cache states.
 
-Mathlib's [deprecation policy](https://leanprover-community.github.io/contribute/style.html#deprecation)
-(checked 9 September 2026) allows deprecated declarations to be deleted after
-six months. Renames normally retain a deprecated alias with replacement guidance,
-but there are exceptions, including named instances. The window is measured from
-each declaration's deprecation date, not by counting releases: a five-release
-jump does not by itself establish that an alias expired. Incremental upgrades are
-a migration heuristic, not a guarantee against breaking changes.
-
-Start from a working baseline on a migration branch. For each chosen release,
-check mathlib's declared Lean compatibility, regenerate and review the dependency
-manifest, and confirm cache prefetch before evaluating project build cost. Do not
-suppress deprecation warnings to obtain a clean checkpoint. If a name has already
-disappeared, inspect an earlier revision's alias or upstream history for the
-replacement rather than guessing from similar names.
-
-If the selected revision has no usable mathlib cache, the wrapper fails closed.
-Do not weaken that behavior to complete the upgrade: use the explicitly authorized
-[source-build exception](build-operations.md#mathlib-cache), recording the cold-build
-cost separately, or stop and report the missing cache/authorization.
-
-Before accepting the upgrade, rerun the project's trust checks (including axiom
-closure and native/external-evidence policy checks) and compare build
-performance under comparable cache and resource conditions. Toolchain changes
-invalidate assumptions about reusable compiled artifacts; consult
-[generated-proofs.md](generated-proofs.md) and preserve the old environment and
-provenance for [frozen certificate banks](freezing-certificate-banks.md), if applicable.
-Keep the last working `lean-toolchain`, dependency pins, and manifest checkpoint
-available for rollback.
+If cache retrieval fails, diagnose the [endpoint and artifact coverage](build-operations.md#mathlib-cache)
+first. Use an authorized source build when the selected revision requires one.
+Track its dependency build cost separately. Recheck assumptions about project-owned
+compiled artifacts after toolchain changes. For pinned evidence environments, see
+[generated proofs](generated-proofs.md) and [frozen certificate banks](freezing-certificate-banks.md).
 
 ## Local path dependencies
 
-Use a path requirement for deliberate sibling co-development:
+Use a path relative to the requiring package for sibling development, a monorepo,
+or vendored source. The checkout and CI must provide the same relative layout.
+For vendoring, record the upstream revision, license, and any local patches so
+updates are reproducible.
 
 ```toml
 [[require]]
 name = "foo"
-path = "../foo"
+path = "vendor/foo"
 ```
 
-This picks up sibling edits without a network round trip, but CI and other clones
-must have the same layout. Replace it with a reproducible remote/revision before
-shipping unless the monorepo layout is part of the contract.
-
 ## Third-party Git dependencies
+
+An explicit Git dependency specifies its source URL directly. Review its source
+and build configuration before updating it. See the [security boundary](build-operations.md#security-boundary).
 
 ```toml
 [[require]]
 name = "foo"
 git = "https://github.com/owner/repo"
-rev = "<full-commit-sha-or-reviewed-release-tag>"
+rev = "<full-commit-sha-or-reviewed-tag>"
 ```
-
-Reservoir `scope` applies to indexed packages; omit it for a direct Git URL unless
-the current Lake schema explicitly requires otherwise.
 
 ## Mirrors and air-gapped hosts
 
-Lake invokes Git and therefore honors Git URL rewrites:
-
-```bash
-git config --global \
-  url."https://internal-mirror/leanprover-community/mathlib4".insteadOf \
-  "https://github.com/leanprover-community/mathlib4"
-```
-
-Keep the lakefile's logical upstream unchanged and document the host-level mirror.
-
-## Disk use
-
-Each project has its own `.lake/packages` tree. Even identical mathlib revisions
-can consume several gigabytes per project. Use `lake exe cache get` for supported
-mathlib oleans; use the audited project-artifact approach in
-[generated-proofs.md](generated-proofs.md) for expensive project-owned modules.
+Lake uses Git for Git dependencies. Set a Git `url.<mirror>.insteadOf` rewrite
+in the environment that needs the mirror to preserve the logical upstream URL
+in the Lake configuration. A Git mirror supplies source. Provision the pinned
+Lean toolchain and any needed compiled artifacts separately for offline builds.
+See the [mathlib cache instructions](build-operations.md#mathlib-cache) for endpoint
+settings and archive reuse.
