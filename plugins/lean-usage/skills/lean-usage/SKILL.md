@@ -48,8 +48,11 @@ references relevant to the task.
 
 Replace exploratory queries with maintainable proofs. Keep imports and automation
 local where practical. Check the [tactic reference](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/)
-against the project's version. See [code quality](references/code-quality.md) and,
-when contributing upstream, [mathlib and FLT conventions](references/mathlib-flt-idiom.md).
+against the project's version. See [code quality](references/code-quality.md).
+When contributing to mathlib, follow its [naming](https://mathlib.org/contribute/naming.html),
+[style](https://mathlib.org/contribute/style.html), [documentation](https://mathlib.org/contribute/doc.html)
+and [contribution](https://mathlib.org/contribute/how-to-contribute.html) guides
+for the version you are editing.
 
 ## Verify software
 

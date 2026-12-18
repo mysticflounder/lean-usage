@@ -1,8 +1,8 @@
 # Lean code review
 
 Match the destination's toolchain, neighboring code, and
-[repository policy](repository-policy.md). For contributions to mathlib or FLT,
-consult their [upstream conventions](mathlib-flt-idiom.md).
+[repository policy](repository-policy.md). For mathlib contributions, follow
+mathlib's own contributor guides.
 
 ## Names, documentation, and interfaces
 
