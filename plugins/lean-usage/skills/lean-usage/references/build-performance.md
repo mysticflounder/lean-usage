@@ -11,23 +11,11 @@ warns on successful builds over its default thresholds of 600 and 1800 seconds.
 `LAKE_BUILD_TARGET_S` and `LAKE_BUILD_CEIL_S` change those warnings. Use a timing
 regression or a consistently slow target to choose what to investigate.
 
-## Heartbeat policy
-
-Lean reports which resource limit was exhausted. `maxHeartbeats` controls the
-overall elaboration budget, including tactics. `synthInstance.maxHeartbeats`
-controls the budget per typeclass synthesis problem. `maxRecDepth` separately
-bounds recursion depth. Scope overrides with `set_option … in`. Check the
-pinned version's option descriptions before changing or disabling limits. [Lean option
-syntax](https://lean-lang.org/doc/api/Lean/Parser/Command.html), [instance synthesis
-options](https://lean-lang.org/doc/reference/latest/Type-Classes/Instance-Synthesis/#instance-synth-parameters)
-
-Reproduce the problem on the pinned toolchain. Use profiling or a focused trace to
-find the expensive operation, then simplify terms or tactics, reduce instance
-search, or split generated work as appropriate. If a higher limit remains useful
-and the project allows it, prefer a measured finite override on the affected
-declaration. Use the same resource settings when comparing revisions. If a project
-intentionally disables a limit for a generated workload, document how it bounds
-the workload and check its normal consumer targets after the change.
+Before raising an elaboration limit, profile the slow file with
+`lake env lean -Dprofiler=true`, a
+[direct-check exception](build-operations.md#direct-lake-env-lean-exceptions) to
+the wrapper. Prefer a measured `set_option … in` override scoped to the
+declaration that needs it.
 
 ## Timing records
 
@@ -73,32 +61,6 @@ jq -s --arg id "$build_id" '
 Parallel targets can overlap, so compare target timings and whole-build elapsed
 seconds separately.
 
-## Profile before optimizing
-
-Run a [direct single-file check](build-operations.md#direct-lake-env-lean-exceptions)
-from the Lake root with built imports and the project's compiler arguments. Add
-`-Dprofiler=true` to inspect Lean's timing breakdown. In source, use
-`set_option profiler true in` to focus on one command. Use the available platform
-resource monitor for elapsed time, CPU time, and peak memory.
-
-```bash
-# macOS
-/usr/bin/time -l lake env lean -Dprofiler=true path/to/File.lean
-# Linux with GNU time installed
-/usr/bin/time -v lake env lean -Dprofiler=true path/to/File.lean
-```
-
-| Expensive operation | Change to try |
-|---|---|
-| Imports | Inspect transitive imports and narrow broad imports where practical. |
-| Elaboration or metavariable work | Add type information, simplify terms, or factor a declaration. |
-| Tactics or simplification | Restrict the search or simp set, or use a direct lemma. |
-| Instance synthesis | Confirm with a focused `trace.Meta.synthInstance` run, then simplify the instance problem or reuse synthesized instances. |
-| Linting or repeated warnings | Inspect the warnings and fix their source, including the emitter for generated code. |
-
-Profile to localize cost, then benchmark with the original compiler settings to
-measure the change.
-
 ## Shard deliberately
 
 Consider isolating a target that dominates incremental rebuilds. Independent
@@ -110,11 +72,3 @@ inspect payload ingestion before splitting replay steps. See
 [generated proofs](generated-proofs.md#bank-large-sat-certificates) and
 [sharding](sharding.md) for implementation options.
 
-## A/B method
-
-1. Choose the same representative targets and record the source revision,
-   toolchain, cache state, resource settings, and whether the run is incremental.
-2. Change one factor and repeat under comparable host load. Keep generated input
-   fixed when measuring a compiler or build change.
-3. Compare elapsed time, CPU time, memory, or profiler buckets as appropriate.
-   Rebuild the consumer and rerun the project's applicable proof checks.
