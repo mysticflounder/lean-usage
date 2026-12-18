@@ -1,6 +1,6 @@
 {
   "name": "lean-usage",
-  "version": "0.1.75",
+  "version": "0.1.76",
   "description": "Lean 4 proofs, software verification and builds with lake-build, lean-shard and DRAT-to-Lean guidance.",
   "author": {
     "name": "Adam McKenna",

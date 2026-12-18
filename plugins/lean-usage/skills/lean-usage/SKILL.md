@@ -42,16 +42,9 @@ references relevant to the task.
    A search hit in another checkout can have a different type or import path.
 4. **Choose a proof step from the goal.** Inspect the new goals after each change.
    For a stuck proof, isolate the first missing fact or strengthen the induction
-   hypothesis. Keep a useful lemma connected to the result it supports.
-
-| Goal or symptom | First moves |
-|---|---|
-| Unexpected elaboration or instance | Check the expected type, use `#check @name` or `#synth`, and inspect notation scopes. Localize type annotations. |
-| Definitional equality or rewriting | Try `rfl`, `change`, `rw`, or `simp [definition]`. Use `simp?` to inspect the lemmas used. |
-| Branches or recursion | Use `cases` or `split`. For recursion, generalize changing accumulators before induction or use `fun_induction` on the recursive call. |
-| Arithmetic | Use `omega` for linear `Nat`/`Int` goals. With mathlib, consider `ring` for polynomial identities or `linarith` for linear inequalities. |
-| Interacting equalities and implications | Try `grind` with relevant local lemmas. Inspect suggestions such as `grind?` where supported. |
-| Closed decidable proposition | Try `decide`. For expensive reductions consider `decide +kernel` where supported. Review [computation trust](references/proof-discipline.md) before switching to native evaluation. |
+   hypothesis. Keep a useful lemma connected to the result it supports. Review
+   [computation trust](references/proof-discipline.md) before switching a
+   decidable goal to native evaluation.
 
 Replace exploratory queries with maintainable proofs. Keep imports and automation
 local where practical. Check the [tactic reference](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/)
