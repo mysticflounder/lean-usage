@@ -13,7 +13,8 @@ do not guarantee correctness, safety, mathematical validity, or future behavior.
 Claude Code activates the installed plugin's hooks automatically when the plugin
 is enabled, without a separate per-hook approval step. Codex applies its own hook
 trust and enablement controls. Hook execution can run commands and change local
-files. SessionStart may create or replace a managed wrapper symlink; build workflows
+files. SessionStart may create or replace a managed wrapper copy under
+`~/.local/share/lean-usage/bin` and a managed wrapper symlink; build workflows
 can download dependencies, write artifacts and logs, and consume substantial CPU,
 memory, disk space, time, or metered services.
 

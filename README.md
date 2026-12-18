@@ -66,7 +66,7 @@ Claude Code runs these hooks automatically when the installed plugin is enabled;
 there is no separate per-hook approval step. Codex applies its hook trust and
 enablement controls. Installing/enabling the plugin in Claude therefore enables
 the command execution and local-file effects described above, including the
-SessionStart symlink. See [Claude's plugin hook reference](https://code.claude.com/docs/en/plugins-reference#hooks).
+SessionStart wrapper copy and symlink. See [Claude's plugin hook reference](https://code.claude.com/docs/en/plugins-reference#hooks).
 SessionStart also emits an experimental-software warning through the host's
 hook message output; this is a notice, not an approval prompt.
 
@@ -161,7 +161,9 @@ Bash, `jq`, and Python 3.11+ (the tests use `contextlib.chdir`).
 
 No `PATH` or shell-profile changes are required for the wrapper. When SessionStart
 runs, it supplies the agent with a command using the absolute paths
-of its working Python interpreter and the installed wrapper. The optional symlink
+of its working Python interpreter and the wrapper copy at
+`~/.local/share/lean-usage/bin/lake-build`, which keeps the same path across plugin
+updates. The optional symlink
 is only a convenience; a missing symlink or missing `~/.local/bin` on `PATH` does
 not prevent the supplied command from working. For hook-disabled sessions, use
 `uv run --no-project python <plugin-root>/bin/lake-build` with the installed plugin
