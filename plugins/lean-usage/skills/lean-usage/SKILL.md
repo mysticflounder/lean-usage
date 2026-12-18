@@ -22,7 +22,7 @@ references relevant to the task.
 - In a trusted project, compare `lean --version` and `lake --version` at the project
   root with the pin. Check local help and declarations before using newer features.
   Preserve the pins during ordinary repairs. For deliberate changes see
-  [upgrades and vendoring](references/vendoring.md).
+  [pinning and upgrades](references/vendoring.md).
 
 ## Develop or repair a proof
 

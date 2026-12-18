@@ -139,5 +139,5 @@ procedure. If the raw-build hook is active, set `LEAN_USAGE_SKIP_CACHE_CHECK=1`
 in its environment and invoke `lake build` directly. Track dependency compilation
 separately when comparing project build times.
 
-See [vendoring.md](vendoring.md) for toolchain and revision selection, and
+See [vendoring.md](vendoring.md) for pinning and upgrades, and
 [generated-proofs.md](generated-proofs.md) for project-owned artifacts.
