@@ -262,7 +262,7 @@ class LakeBuildLockTests(unittest.TestCase):
         fake.chmod(0o755)
         return fake
 
-    def run_integration_build(self, exit_code, custom_lock, relative_lock=False):
+    def run_integration_build(self, exit_code, custom_lock, relative_lock=False, blocked_stats=False):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             lean_root = base / "lean-root"
@@ -283,6 +283,8 @@ class LakeBuildLockTests(unittest.TestCase):
                 self.assertEqual(lockfile_value, "lake-build.lock")
                 self.assertEqual(expected_lockfile, Path(os.path.realpath(lean_root), "lake-build.lock"))
             state_dir = base / "state"
+            if blocked_stats:
+                state_dir.write_text("keep me", encoding="utf-8")
             env = os.environ.copy()
             env.update({
                 "LEAN_ROOT": str(lean_root),
@@ -319,9 +321,13 @@ class LakeBuildLockTests(unittest.TestCase):
             self.assertIn("FAKE_LAKE_STDOUT_SENTINEL", log_text)
             self.assertIn("FAKE_LAKE_STDERR_SENTINEL", log_text)
             self.assertIn(f"lake build exited {exit_code}", log_text)
-            stats_lines = (state_dir / "build-stats.jsonl").read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(stats_lines), 1)
-            self.assertEqual(json.loads(stats_lines[0])["build_log"], str(log_path))
+            if blocked_stats:
+                self.assertEqual(state_dir.read_text(encoding="utf-8"), "keep me")
+                self.assertIn("telemetry", result.stderr)
+            else:
+                stats_lines = (state_dir / "build-stats.jsonl").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(stats_lines), 1)
+                self.assertEqual(json.loads(stats_lines[0])["build_log"], str(log_path))
             self.assertIn("FAKE_LAKE_STDOUT_SENTINEL", result.stdout)
             self.assertIn("FAKE_LAKE_STDERR_SENTINEL", result.stdout)
             self.assertIn(f"lake build exited {exit_code}", result.stderr)
@@ -329,6 +335,11 @@ class LakeBuildLockTests(unittest.TestCase):
     def test_main_persists_build_log_and_stats_for_success_and_failure(self):
         self.run_integration_build(0, custom_lock=False)
         self.run_integration_build(7, custom_lock=True)
+
+    def test_unavailable_stats_dir_preserves_build_result(self):
+        for code in (0, 7):
+            with self.subTest(exit_code=code):
+                self.run_integration_build(code, custom_lock=False, blocked_stats=True)
 
     def test_main_accepts_relative_lockfile_end_to_end(self):
         self.run_integration_build(0, custom_lock=False, relative_lock=True)

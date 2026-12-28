@@ -256,6 +256,8 @@ def finalize_build_stats(interrupted: bool = True) -> None:
     record. Best-effort: a write failure never propagates."""
     if _BUILD["recorded"] or _BUILD["start"] is None or _BUILD["meta"] is None:
         return
+    if _BUILD["stats_file"] is None:
+        return
     _BUILD["recorded"] = True
     duration = int(time.time() - _BUILD["start"])
     code = _BUILD["exit_code"]
@@ -501,7 +503,12 @@ def main() -> int:
     budget_ceil_s = _env_int("LAKE_BUILD_CEIL_S", 1800)  # 30 min — refactor ceiling
 
     os.makedirs(os.path.dirname(lockfile), exist_ok=True)
-    os.makedirs(stats_dir, exist_ok=True)
+    try:
+        os.makedirs(stats_dir, exist_ok=True)
+    except OSError as exc:
+        err(f"{PROG}: telemetry disabled: {exc}")
+        stats_file = None
+        capture_modules = False
 
     # Cleanup must be in place before we create the shim dir or take the lock.
     # finalize_build_stats is registered last so atexit's LIFO order runs it
